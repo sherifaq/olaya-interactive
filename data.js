@@ -13,7 +13,11 @@
       وهي مسافة خطية مباشرة وليست مسافة الطريق.
    4) أوقات الوصول بالسيارة (drivingMinutes) تُترك فارغة عمداً لأننا لا نملك
       بيانات توجيه موثوقة؛ أضف رقماً دقيقاً لكل معلم عند توفره وسيظهر تلقائياً.
-   5) لا توجد أي بيانات تجريبية مُختلقة في هذا الملف. أي تحديث يكفي أن يتم هنا.
+   5) الجولات الافتراضية 360° روابط Momento360 حقيقية من صفحة الجولة الرسمية
+      https://aqarona.sa/3d-tour.html وهي «جولة نموذجية لمساحات المشروع» وليست
+      تصويراً مستقلاً لكل رقم وحدة. لأي وحدة تملك رابط جولة خاصاً بها، ضع الرابط
+      في الحقل virtualTourUrl لتلك الوحدة وسيعرض بدلاً من الجولة النموذجية.
+   6) لا توجد أي بيانات تجريبية مُختلقة في هذا الملف. أي تحديث يكفي أن يتم هنا.
    ============================================================================ */
 
 // ---------- المعلومات الأساسية للمشروع ----------
@@ -51,6 +55,40 @@ const projectSettings = {
 };
 
 const projectDescription = "مساحات سكنية صُمّمت لتمنحك تجربة حياة مختلفة في قلب حي العليا بعنيزة. يجمع المشروع بين جودة التصميم وخصوصية السكن وقيمة الموقع، مع وحدات ذكية ومواقف خاصة وتفاصيل معمارية راقية.";
+
+// ---------- الجولات الافتراضية 360° (روابط Momento360 الرسمية) ----------
+// تُعرض كجولة نموذجية لكل وحدة ما لم يُحدَّد رابط خاص في virtualTourUrl للوحدة.
+const virtualTourSettings = {
+    sourceUrl: "https://aqarona.sa/3d-tour.html",
+    provider: "Momento360",
+    notice: "جولة افتراضية 360° لنموذج وحدات المشروع؛ قد تختلف التفاصيل والتشطيبات من وحدة لأخرى.",
+    rooms: [
+        {
+            id: "living",
+            name: "غرفة المعيشة والطعام",
+            subtitle: "مساحات تمنح كل لحظة معنى جديداً للراحة والذوق",
+            url: "https://momento360.com/e/u/00bf274324184c70a7c68a2ffad29dcf"
+        },
+        {
+            id: "mainroom",
+            name: "غرفة النوم الرئيسية",
+            subtitle: "استيقظ كل يوم على إحساس بالفخامة والسكينة",
+            url: "https://momento360.com/e/u/f24ed9bca67d46f0a869abfe58ae62f7"
+        },
+        {
+            id: "room1",
+            name: "غرفة نوم 1",
+            subtitle: "مساحة مريحة وهادئة لأفراد الأسرة",
+            url: "https://momento360.com/e/u/7d35be9a4d204640aea74bcb4c844619"
+        },
+        {
+            id: "room2",
+            name: "غرفة نوم 2",
+            subtitle: "مساحة مليئة بالفرح والأمان",
+            url: "https://momento360.com/e/u/cbc20fe977aa4d639c85eea615a3002b"
+        }
+    ]
+};
 
 // إحداثيات المشروع (قابلة للتعديل) — من رابط الموقع الرسمي على Google Maps
 const projectCoordinates = {
@@ -103,35 +141,37 @@ const buildingFloors = [
 // ---------- الوحدات السكنية (22 وحدة من بيانات المشروع الرسمية) ----------
 // status: "available" | "reserved" | "sold"
 // unitPosition: موضع الوحدة في مخطط الدور (1..4)، ويمكن أن يكون مصفوفة للوحدات المزدوجة
+// virtualTourUrl: رابط جولة 360° خاصة بهذه الوحدة (Momento360 / Matterport / رابط تضمين)،
+//                 واتركه null لعرض الجولة النموذجية من virtualTourSettings.
 const apartments = [
     // الدور الأرضي
-    { id: "U01", floorId: "ground",    unitNumber: "01", type: "شقة سكنية", area: 149, bedrooms: 3, bathrooms: 3, price: 390000, status: "reserved",  unitPosition: 1, planImage: apartmentImages.ground[1], features: "دخول ذكي | موقف خاص" },
-    { id: "U02", floorId: "ground",    unitNumber: "02", type: "شقة سكنية", area: 144, bedrooms: 3, bathrooms: 3, price: 380000, status: "reserved",  unitPosition: 2, planImage: apartmentImages.ground[2], features: "دخول ذكي | موقف خاص" },
-    { id: "U03", floorId: "ground",    unitNumber: "03", type: "شقة سكنية", area: 156, bedrooms: 3, bathrooms: 3, price: 395000, status: "reserved",  unitPosition: 3, planImage: apartmentImages.ground[3], features: "دخول ذكي | موقف خاص" },
-    { id: "U04", floorId: "ground",    unitNumber: "04", type: "شقة سكنية", area: 140, bedrooms: 3, bathrooms: 3, price: 375000, status: "reserved",  unitPosition: 4, planImage: apartmentImages.ground[4], features: "دخول ذكي | موقف خاص" },
+    { id: "U01", floorId: "ground",    unitNumber: "01", type: "شقة سكنية", area: 149, bedrooms: 3, bathrooms: 3, price: 390000, status: "reserved",  unitPosition: 1, planImage: apartmentImages.ground[1], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
+    { id: "U02", floorId: "ground",    unitNumber: "02", type: "شقة سكنية", area: 144, bedrooms: 3, bathrooms: 3, price: 380000, status: "reserved",  unitPosition: 2, planImage: apartmentImages.ground[2], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
+    { id: "U03", floorId: "ground",    unitNumber: "03", type: "شقة سكنية", area: 156, bedrooms: 3, bathrooms: 3, price: 395000, status: "reserved",  unitPosition: 3, planImage: apartmentImages.ground[3], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
+    { id: "U04", floorId: "ground",    unitNumber: "04", type: "شقة سكنية", area: 140, bedrooms: 3, bathrooms: 3, price: 375000, status: "reserved",  unitPosition: 4, planImage: apartmentImages.ground[4], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
     // الدور الأول
-    { id: "U05", floorId: "first",     unitNumber: "05", type: "شقة سكنية", area: 149, bedrooms: 3, bathrooms: 3, price: 390000, status: "sold",      unitPosition: 1, planImage: apartmentImages.typical[1], features: "دخول ذكي | موقف خاص" },
-    { id: "U06", floorId: "first",     unitNumber: "06", type: "شقة سكنية", area: 155, bedrooms: 3, bathrooms: 3, price: 395000, status: "available", unitPosition: 2, planImage: apartmentImages.typical[2], features: "دخول ذكي | موقف خاص" },
-    { id: "U07", floorId: "first",     unitNumber: "07", type: "شقة سكنية", area: 156, bedrooms: 3, bathrooms: 3, price: 395000, status: "sold",      unitPosition: 3, planImage: apartmentImages.typical[3], features: "دخول ذكي | موقف خاص" },
-    { id: "U08", floorId: "first",     unitNumber: "08", type: "شقة سكنية", area: 151, bedrooms: 3, bathrooms: 3, price: 390000, status: "available", unitPosition: 4, planImage: apartmentImages.typical[4], features: "دخول ذكي | موقف خاص" },
+    { id: "U05", floorId: "first",     unitNumber: "05", type: "شقة سكنية", area: 149, bedrooms: 3, bathrooms: 3, price: 390000, status: "sold",      unitPosition: 1, planImage: apartmentImages.typical[1], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
+    { id: "U06", floorId: "first",     unitNumber: "06", type: "شقة سكنية", area: 155, bedrooms: 3, bathrooms: 3, price: 395000, status: "available", unitPosition: 2, planImage: apartmentImages.typical[2], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
+    { id: "U07", floorId: "first",     unitNumber: "07", type: "شقة سكنية", area: 156, bedrooms: 3, bathrooms: 3, price: 395000, status: "sold",      unitPosition: 3, planImage: apartmentImages.typical[3], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
+    { id: "U08", floorId: "first",     unitNumber: "08", type: "شقة سكنية", area: 151, bedrooms: 3, bathrooms: 3, price: 390000, status: "available", unitPosition: 4, planImage: apartmentImages.typical[4], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
     // الدور الثاني
-    { id: "U09", floorId: "second",    unitNumber: "09", type: "شقة سكنية", area: 149, bedrooms: 3, bathrooms: 3, price: 390000, status: "sold",      unitPosition: 1, planImage: apartmentImages.typical[1], features: "دخول ذكي | موقف خاص" },
-    { id: "U10", floorId: "second",    unitNumber: "10", type: "شقة سكنية", area: 155, bedrooms: 3, bathrooms: 3, price: 395000, status: "available", unitPosition: 2, planImage: apartmentImages.typical[2], features: "دخول ذكي | موقف خاص" },
-    { id: "U11", floorId: "second",    unitNumber: "11", type: "شقة سكنية", area: 156, bedrooms: 3, bathrooms: 3, price: 395000, status: "sold",      unitPosition: 3, planImage: apartmentImages.typical[3], features: "دخول ذكي | موقف خاص" },
-    { id: "U12", floorId: "second",    unitNumber: "12", type: "شقة سكنية", area: 151, bedrooms: 3, bathrooms: 3, price: 390000, status: "available", unitPosition: 4, planImage: apartmentImages.typical[4], features: "دخول ذكي | موقف خاص" },
+    { id: "U09", floorId: "second",    unitNumber: "09", type: "شقة سكنية", area: 149, bedrooms: 3, bathrooms: 3, price: 390000, status: "sold",      unitPosition: 1, planImage: apartmentImages.typical[1], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
+    { id: "U10", floorId: "second",    unitNumber: "10", type: "شقة سكنية", area: 155, bedrooms: 3, bathrooms: 3, price: 395000, status: "available", unitPosition: 2, planImage: apartmentImages.typical[2], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
+    { id: "U11", floorId: "second",    unitNumber: "11", type: "شقة سكنية", area: 156, bedrooms: 3, bathrooms: 3, price: 395000, status: "sold",      unitPosition: 3, planImage: apartmentImages.typical[3], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
+    { id: "U12", floorId: "second",    unitNumber: "12", type: "شقة سكنية", area: 151, bedrooms: 3, bathrooms: 3, price: 390000, status: "available", unitPosition: 4, planImage: apartmentImages.typical[4], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
     // الدور الثالث
-    { id: "U13", floorId: "third",     unitNumber: "13", type: "شقة سكنية", area: 149, bedrooms: 3, bathrooms: 3, price: 390000, status: "available", unitPosition: 1, planImage: apartmentImages.typical[1], features: "دخول ذكي | موقف خاص" },
-    { id: "U14", floorId: "third",     unitNumber: "14", type: "شقة سكنية", area: 155, bedrooms: 3, bathrooms: 3, price: 395000, status: "available", unitPosition: 2, planImage: apartmentImages.typical[2], features: "دخول ذكي | موقف خاص" },
-    { id: "U15", floorId: "third",     unitNumber: "15", type: "شقة سكنية", area: 156, bedrooms: 3, bathrooms: 3, price: 395000, status: "sold",      unitPosition: 3, planImage: apartmentImages.typical[3], features: "دخول ذكي | موقف خاص" },
-    { id: "U16", floorId: "third",     unitNumber: "16", type: "شقة سكنية", area: 151, bedrooms: 3, bathrooms: 3, price: 390000, status: "available", unitPosition: 4, planImage: apartmentImages.typical[4], features: "دخول ذكي | موقف خاص" },
+    { id: "U13", floorId: "third",     unitNumber: "13", type: "شقة سكنية", area: 149, bedrooms: 3, bathrooms: 3, price: 390000, status: "available", unitPosition: 1, planImage: apartmentImages.typical[1], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
+    { id: "U14", floorId: "third",     unitNumber: "14", type: "شقة سكنية", area: 155, bedrooms: 3, bathrooms: 3, price: 395000, status: "available", unitPosition: 2, planImage: apartmentImages.typical[2], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
+    { id: "U15", floorId: "third",     unitNumber: "15", type: "شقة سكنية", area: 156, bedrooms: 3, bathrooms: 3, price: 395000, status: "sold",      unitPosition: 3, planImage: apartmentImages.typical[3], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
+    { id: "U16", floorId: "third",     unitNumber: "16", type: "شقة سكنية", area: 151, bedrooms: 3, bathrooms: 3, price: 390000, status: "available", unitPosition: 4, planImage: apartmentImages.typical[4], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
     // الدور الرابع
-    { id: "U17", floorId: "fourth",    unitNumber: "17", type: "شقة سكنية", area: 149, bedrooms: 3, bathrooms: 3, price: 390000, status: "available", unitPosition: 1, planImage: apartmentImages.typical[1], features: "دخول ذكي | موقف خاص" },
-    { id: "U18", floorId: "fourth",    unitNumber: "18", type: "شقة سكنية", area: 155, bedrooms: 3, bathrooms: 3, price: 395000, status: "available", unitPosition: 2, planImage: apartmentImages.typical[2], features: "دخول ذكي | موقف خاص" },
-    { id: "U19", floorId: "fourth",    unitNumber: "19", type: "شقة سكنية", area: 156, bedrooms: 3, bathrooms: 3, price: 395000, status: "sold",      unitPosition: 3, planImage: apartmentImages.typical[3], features: "دخول ذكي | موقف خاص" },
-    { id: "U20", floorId: "fourth",    unitNumber: "20", type: "شقة سكنية", area: 151, bedrooms: 3, bathrooms: 3, price: 390000, status: "sold",      unitPosition: 4, planImage: apartmentImages.typical[4], features: "دخول ذكي | موقف خاص" },
+    { id: "U17", floorId: "fourth",    unitNumber: "17", type: "شقة سكنية", area: 149, bedrooms: 3, bathrooms: 3, price: 390000, status: "available", unitPosition: 1, planImage: apartmentImages.typical[1], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
+    { id: "U18", floorId: "fourth",    unitNumber: "18", type: "شقة سكنية", area: 155, bedrooms: 3, bathrooms: 3, price: 395000, status: "available", unitPosition: 2, planImage: apartmentImages.typical[2], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
+    { id: "U19", floorId: "fourth",    unitNumber: "19", type: "شقة سكنية", area: 156, bedrooms: 3, bathrooms: 3, price: 395000, status: "sold",      unitPosition: 3, planImage: apartmentImages.typical[3], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
+    { id: "U20", floorId: "fourth",    unitNumber: "20", type: "شقة سكنية", area: 151, bedrooms: 3, bathrooms: 3, price: 390000, status: "sold",      unitPosition: 4, planImage: apartmentImages.typical[4], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
     // البنتهاوس
-    { id: "U21", floorId: "penthouse", unitNumber: "A",  type: "بنتهاوس",   area: 178, bedrooms: 3, bathrooms: 3, price: 470000, status: "sold",      unitPosition: [1, 2], planImage: apartmentImages.penthouse[1], features: "دخول ذكي | موقف خاص" },
-    { id: "U22", floorId: "penthouse", unitNumber: "B",  type: "بنتهاوس",   area: 189, bedrooms: 3, bathrooms: 3, price: 480000, status: "sold",      unitPosition: [3, 4], planImage: apartmentImages.penthouse[2], features: "دخول ذكي | موقف خاص" }
+    { id: "U21", floorId: "penthouse", unitNumber: "A",  type: "بنتهاوس",   area: 178, bedrooms: 3, bathrooms: 3, price: 470000, status: "sold",      unitPosition: [1, 2], planImage: apartmentImages.penthouse[1], features: "دخول ذكي | موقف خاص", virtualTourUrl: null },
+    { id: "U22", floorId: "penthouse", unitNumber: "B",  type: "بنتهاوس",   area: 189, bedrooms: 3, bathrooms: 3, price: 480000, status: "sold",      unitPosition: [3, 4], planImage: apartmentImages.penthouse[2], features: "دخول ذكي | موقف خاص", virtualTourUrl: null }
 ];
 
 // ---------- المعالم المحيطة (أسماء وإحداثيات حقيقية من OpenStreetMap) ----------

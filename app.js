@@ -101,6 +101,11 @@
     sheetMode: null,
     sheetUnitId: null,
     sheetPlaceId: null,
+    sheetTab: 'details',
+    sheetReturn: null,
+    tourRoomId: null,
+    allUnitsFilter: 'all',
+    allUnitsQuery: '',
     lastFocused: null
   };
 
@@ -316,6 +321,28 @@
     </div>`;
   }
 
+  function renderQuickUnits() {
+    const ordered = apartments.slice().sort((a, b) => {
+      const fa = floorById(a.floorId)?.number ?? 0;
+      const fb = floorById(b.floorId)?.number ?? 0;
+      return fa - fb || Math.min(...toPositions(a)) - Math.min(...toPositions(b));
+    });
+    qs('#quick-units-row').innerHTML = ordered.map((unit) => `
+      <button type="button" class="quick-unit-chip ${unit.id === state.selectedUnitId ? 'is-selected' : ''}"
+        data-unit-id="${esc(unit.id)}" aria-label="وحدة رقم ${esc(unit.unitNumber)}، ${esc(statusLabel(unit.status))}">
+        <span>${esc(unit.unitNumber)}</span>
+        <i class="cell-status ${esc(unit.status)}" aria-hidden="true"></i>
+      </button>
+    `).join('');
+  }
+
+  function syncContactUnit() {
+    const select = qs('#contact-unit');
+    if (!select) return;
+    const unit = unitById(state.selectedUnitId);
+    select.value = unit && unit.status === 'available' ? unit.id : '';
+  }
+
   function renderUnitsPanel() {
     const floor = floorById(state.floorId);
     const all = unitsOnFloor(state.floorId);
@@ -326,7 +353,9 @@
     qs('#selected-floor-count').textContent = all.length
       ? `${all.length} وحدة · ${available} متاحة`
       : 'لا توجد وحدات';
+    qs('#all-units-btn').innerHTML = `تصفح كل الشقق <span class="count-badge">(${apartments.length})</span>`;
 
+    renderQuickUnits();
     renderUnitStatusFilters();
     renderFloorMap();
 
@@ -342,8 +371,11 @@
   function openSheet(html, mode, { backLabel = 'رجوع', onBack = null, onContent = null } = {}) {
     const sheet = qs('#sheet');
     const backdrop = qs('#sheet-backdrop');
-    state.lastFocused = document.activeElement;
+    const wasClosed = sheet.hidden;
+    if (wasClosed) state.lastFocused = document.activeElement;
+    if (state.sheetMode !== mode) sheet.classList.remove('is-fullscreen');
     qs('#sheet-body').innerHTML = html;
+    qs('#sheet-body').scrollTop = 0;
     qs('#sheet-back-label').textContent = backLabel;
     qs('#sheet-back').hidden = false;
     sheet.hidden = false;
@@ -355,7 +387,7 @@
       sheet.classList.add('is-open');
       backdrop.classList.add('is-open');
     });
-    qs('#sheet-close').focus({ preventScroll: true });
+    if (wasClosed) qs('#sheet-close').focus({ preventScroll: true });
     if (typeof onContent === 'function') onContent();
   }
 
@@ -363,11 +395,14 @@
     const sheet = qs('#sheet');
     const backdrop = qs('#sheet-backdrop');
     if (sheet.hidden) return;
-    sheet.classList.remove('is-open');
+    sheet.classList.remove('is-open', 'is-fullscreen');
     backdrop.classList.remove('is-open');
     document.body.classList.remove('sheet-open');
     state.sheetMode = null;
     state.sheetBack = null;
+    state.sheetReturn = null;
+    state.sheetTab = 'details';
+    state.tourRoomId = null;
     setTimeout(() => {
       if (state.sheetMode === null) {
         sheet.hidden = true;
@@ -398,65 +433,285 @@
     </svg>`;
   }
 
-  function showUnitDetails(unitId) {
-    const unit = unitById(unitId);
-    if (!unit) return;
-    const floor = floorById(unit.floorId);
-    state.selectedUnitId = unit.id;
-    state.sheetUnitId = unit.id;
-    state.sheetPlaceId = null;
-    saveSelection();
-    renderUnitsPanel();
-    renderFloorMap();
+  const UNIT_TABS = [
+    { id: 'details', label: 'التفاصيل', icon: '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2" stroke="currentColor" stroke-width="1.4"/><path d="M5 6h6M5 9h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>' },
+    { id: 'tour', label: 'جولة 360°', icon: '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.4"/><ellipse cx="8" cy="8" rx="2.5" ry="5.5" stroke="currentColor" stroke-width="1.2"/><path d="M2.8 8h10.4" stroke="currentColor" stroke-width="1.2"/></svg>' },
+    { id: 'plan', label: 'المخطط', icon: '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 2.5h11v11h-11zM8 2.5v11M2.5 8h5.5" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>' }
+  ];
 
+  function unitTabsHTML(active) {
+    return `<div class="sheet-tabs" role="tablist" aria-label="أقسام تفاصيل الوحدة">
+      ${UNIT_TABS.map((t) => `<button type="button" role="tab" class="sheet-tab ${t.id === active ? 'active' : ''}" aria-selected="${t.id === active}" data-unit-tab="${t.id}">${t.icon}${esc(t.label)}</button>`).join('')}
+    </div>
+    <div id="unit-tab-content"></div>`;
+  }
+
+  function unitSwitcherHTML(unit) {
+    const ordered = apartments.slice().sort((a, b) => {
+      const fa = floorById(a.floorId)?.number ?? 0;
+      const fb = floorById(b.floorId)?.number ?? 0;
+      return fa - fb || Math.min(...toPositions(a)) - Math.min(...toPositions(b));
+    });
+    const idx = ordered.findIndex((u) => u.id === unit.id);
+    const prev = idx > 0 ? ordered[idx - 1] : null;
+    const next = idx >= 0 && idx < ordered.length - 1 ? ordered[idx + 1] : null;
+    return `<div class="unit-switcher">
+      <button type="button" class="unit-switch-btn" data-switch-unit="${esc(prev?.id || '')}" ${prev ? '' : 'disabled'}>→ الوحدة ${esc(prev?.unitNumber || '—')}</button>
+      <span class="unit-switcher-label">وحدة ${esc(unit.unitNumber)} من ${ordered.length}</span>
+      <button type="button" class="unit-switch-btn" data-switch-unit="${esc(next?.id || '')}" ${next ? '' : 'disabled'}>الوحدة ${esc(next?.unitNumber || '—')} ←</button>
+    </div>`;
+  }
+
+  function renderDetailsTab(unit) {
+    const floor = floorById(unit.floorId);
     const isAvailable = unit.status === 'available';
-    const html = `
+    const pricePerMeter = fmtPrice(Math.round(num(unit.price) / Math.max(1, num(unit.area))));
+    const pos = toPositions(unit).map((p) => `موضع ${p}`).join(' + ');
+    return `
       <p class="sheet-kicker">${esc(floor?.label || '')} · ${esc(unit.type)}</p>
       <div class="sheet-title-row">
         <h3 class="sheet-title" id="sheet-title">وحدة رقم ${esc(unit.unitNumber)}</h3>
         <span class="badge ${esc(unit.status)}">${esc(statusLabel(unit.status))}</span>
       </div>
       <div class="sheet-price">${fmtPrice(unit.price)} <small>${esc(projectSettings.currency)}</small></div>
+      <p class="sheet-price-sub">سعر المتر التقريبي: ${pricePerMeter} ${esc(projectSettings.currency)} / م²</p>
       <div style="height:16px"></div>
       <div class="sheet-specs">
         <div class="spec-box"><small>المساحة الإجمالية</small><strong>${unit.area} م²</strong></div>
         <div class="spec-box"><small>غرف النوم</small><strong>${unit.bedrooms} غرف</strong></div>
         <div class="spec-box"><small>دورات المياه</small><strong>${unit.bathrooms} دورات</strong></div>
         <div class="spec-box"><small>الدور</small><strong>${esc(floor?.label || '—')}</strong></div>
+        <div class="spec-box"><small>نوع الوحدة</small><strong>${esc(unit.type)}</strong></div>
+        <div class="spec-box"><small>الموقع في المخطط</small><strong>${esc(pos)}</strong></div>
       </div>
+      <p class="sheet-features">✨ ${esc(unit.features || projectSettings.features.join(' | '))}</p>
+
+      <div class="sheet-actions">
+        <button class="btn btn-dark btn-block" type="button" data-unit-tab="tour">
+          <svg class="tour-cta-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.5"/><ellipse cx="10" cy="10" rx="3.2" ry="7.5" stroke="currentColor" stroke-width="1.2"/><path d="M2.7 10h14.6" stroke="currentColor" stroke-width="1.2"/></svg>
+          جولة افتراضية 360° داخل الشقة
+        </button>
+        <button class="btn btn-outline btn-block" type="button" data-unit-tab="plan">عرض المخطط المعماري</button>
+        ${isAvailable
+          ? `<button class="btn btn-gold btn-block" type="button" data-action="open-interest">أرغب في هذه الشقة</button>`
+          : `<p class="sheet-note">هذه الوحدة <strong>${esc(statusLabel(unit.status))}</strong> حالياً، ويمكنك استعراض تفاصيلها والجولة الافتراضية دون إرسال طلب حجز.</p>
+             <button class="btn btn-outline btn-block" type="button" data-action="go-contact">استفسر عن الوحدات المتاحة</button>`}
+      </div>
+      ${unitSwitcherHTML(unit)}
+    `;
+  }
+
+  function tourRoomsFor(unit) {
+    if (unit.virtualTourUrl) {
+      return [{ id: 'unit', name: `جولة الوحدة رقم ${unit.unitNumber}`, subtitle: 'جولة افتراضية 360° خاصة بهذه الوحدة', url: unit.virtualTourUrl }];
+    }
+    return (virtualTourSettings.rooms || []).map((r) => ({ ...r }));
+  }
+
+  function renderTourTab(unit) {
+    const rooms = tourRoomsFor(unit);
+    if (!rooms.length) {
+      return `<p class="sheet-note">لا توجد جولة افتراضية متاحة حالياً لهذه الوحدة.</p>${unitSwitcherHTML(unit)}`;
+    }
+    const room = rooms.find((r) => r.id === state.tourRoomId) || rooms[0];
+    state.tourRoomId = room.id;
+    return `
+      <p class="sheet-kicker">وحدة رقم ${esc(unit.unitNumber)} · ${esc(floorById(unit.floorId)?.label || '')}</p>
+      <div class="tour-intro">
+        <h3 class="sheet-title" id="sheet-title">جولة افتراضية 360°</h3>
+        <span class="tour-provider">${esc(virtualTourSettings.provider)}</span>
+      </div>
+      <p class="tour-room-title">${esc(room.name)}</p>
+      <p class="tour-room-sub">${esc(room.subtitle || '')}</p>
+
+      <div class="tour-stage">
+        <div class="tour-loading" id="tour-loading" role="status">
+          <span class="spinner spinner-light" aria-hidden="true"></span>
+          <span>جاري تحميل الجولة 360°...</span>
+        </div>
+        <iframe id="tour-frame" class="tour-frame" src="${esc(room.url)}"
+          title="جولة افتراضية 360° — ${esc(room.name)}"
+          allow="fullscreen; accelerometer; gyroscope; xr-spatial-tracking"
+          referrerpolicy="no-referrer-when-downgrade"></iframe>
+      </div>
+
+      ${rooms.length > 1 ? `<div class="tour-rooms" role="group" aria-label="اختر الغرفة">
+        ${rooms.map((r) => `<button type="button" class="tour-room-chip ${r.id === room.id ? 'active' : ''}" data-tour-room="${esc(r.id)}" aria-pressed="${r.id === room.id}">${esc(r.name)}</button>`).join('')}
+      </div>` : ''}
+
+      <div class="tour-actions">
+        <button type="button" class="btn btn-dark" data-action="expand-tour">تكبير الجولة</button>
+        <a class="btn btn-outline" href="${esc(room.url)}" target="_blank" rel="noopener noreferrer">فتح في تبويب جديد</a>
+      </div>
+      <p class="tour-note">${esc(unit.virtualTourUrl ? 'جولة افتراضية خاصة بهذه الوحدة.' : virtualTourSettings.notice)}</p>
+      ${unitSwitcherHTML(unit)}
+    `;
+  }
+
+  function renderPlanTab(unit) {
+    return `
+      <p class="sheet-kicker">وحدة رقم ${esc(unit.unitNumber)} · ${esc(floorById(unit.floorId)?.label || '')}</p>
+      <h3 class="sheet-title" id="sheet-title">المخطط المعماري</h3>
       <div class="plan-box">
-        <div class="plan-box-head"><span>المخطط المعماري للشقة</span><small>وحدة ${esc(unit.unitNumber)}</small></div>
+        <div class="plan-box-head"><span>مخطط الشقة</span><small>${unit.area} م² · ${unit.bedrooms} غرف</small></div>
         <div class="plan-image-wrap" id="plan-image-wrap">
           <img id="plan-image" src="${esc(unit.planImage)}" alt="المخطط المعماري للوحدة رقم ${esc(unit.unitNumber)}" loading="lazy" decoding="async">
         </div>
       </div>
-      <p class="sheet-features">✨ ${esc(unit.features || projectSettings.features.join(' | '))}</p>
-      ${isAvailable
-        ? `<button class="btn btn-gold btn-block" type="button" data-action="open-interest">أرغب في هذه الشقة</button>
-           <p class="form-footnote">سيُفتح نموذج بسيط لتجهيز رسالة اهتمام عبر واتساب.</p>`
-        : `<p class="sheet-note">هذه الوحدة <strong>${esc(statusLabel(unit.status))}</strong> حالياً، ويمكنك استعراض تفاصيلها فقط دون إرسال طلب حجز.</p>
-           <button class="btn btn-outline btn-block" type="button" data-action="go-contact">استفسر عن الوحدات المتاحة</button>`}
+      <div class="tour-actions">
+        <a class="btn btn-outline" href="${esc(unit.planImage)}" target="_blank" rel="noopener noreferrer">فتح المخطط بحجم كامل</a>
+        <button type="button" class="btn btn-dark" data-unit-tab="tour">جولة 360°</button>
+      </div>
+      ${unitSwitcherHTML(unit)}
     `;
+  }
 
-    openSheet(html, 'unit', { backLabel: 'إغلاق', onBack: closeSheet, onContent: () => {
-      const img = qs('#plan-image');
-      if (img) img.addEventListener('error', () => {
-        const wrap = qs('#plan-image-wrap');
-        if (wrap) wrap.innerHTML = fallbackPlanSVG(unit);
-      }, { once: true });
-      qs('[data-action="open-interest"]')?.addEventListener('click', () => showInterestForm(unit));
-      qs('[data-action="go-contact"]')?.addEventListener('click', () => {
-        closeSheet();
-        const select = qs('#contact-unit');
-        if (select) select.value = '';
-        qs('#contact').scrollIntoView({ behavior: 'smooth' });
-      });
-    }});
+  function bindTourLoading() {
+    const frame = qs('#tour-frame');
+    const loading = qs('#tour-loading');
+    if (!frame || !loading) return;
+    const hide = () => loading.classList.add('is-hidden');
+    frame.addEventListener('load', hide, { once: true });
+    setTimeout(hide, 4500);
+  }
+
+  function bindPlanFallback(unit) {
+    const img = qs('#plan-image');
+    if (!img) return;
+    img.addEventListener('error', () => {
+      const wrap = qs('#plan-image-wrap');
+      if (wrap) wrap.innerHTML = fallbackPlanSVG(unit);
+    }, { once: true });
+  }
+
+  function renderUnitTab(tab = state.sheetTab) {
+    const unit = unitById(state.sheetUnitId);
+    const host = qs('#unit-tab-content');
+    if (!unit || !host) return;
+    state.sheetTab = tab;
+    qsa('.sheet-tab').forEach((btn) => {
+      const active = btn.dataset.unitTab === tab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    host.innerHTML = tab === 'tour'
+      ? renderTourTab(unit)
+      : tab === 'plan' ? renderPlanTab(unit) : renderDetailsTab(unit);
+    qs('#sheet-body').scrollTop = 0;
+    if (tab === 'tour') bindTourLoading();
+    if (tab === 'plan' || tab === 'details') bindPlanFallback(unit);
+  }
+
+  function showUnitDetails(unitId, { tab = 'details', fromAllUnits = false } = {}) {
+    const unit = unitById(unitId);
+    if (!unit) return;
+    state.selectedUnitId = unit.id;
+    state.sheetUnitId = unit.id;
+    state.sheetPlaceId = null;
+    state.floorId = unit.floorId;
+    state.sheetTab = tab;
+    state.sheetReturn = fromAllUnits ? showAllUnitsSheet : null;
+    if (!state.tourRoomId) state.tourRoomId = virtualTourSettings.rooms?.[0]?.id || null;
+    saveSelection();
+    renderBuilding();
+    renderUnitsPanel();
+    syncContactUnit();
+
+    openSheet(unitTabsHTML(tab), 'unit', {
+      backLabel: fromAllUnits ? 'رجوع لكل الشقق' : 'إغلاق',
+      onBack: fromAllUnits ? () => showAllUnitsSheet() : closeSheet,
+      onContent: () => renderUnitTab(tab)
+    });
+  }
+
+  function allUnitsFiltered() {
+    const q = state.allUnitsQuery.trim();
+    return apartments.filter((unit) => {
+      if (state.allUnitsFilter !== 'all' && unit.status !== state.allUnitsFilter) return false;
+      if (!q) return true;
+      const floor = floorById(unit.floorId);
+      return unit.unitNumber.includes(q) ||
+        (floor?.label || '').includes(q) ||
+        (floor?.shortLabel || '').includes(q) ||
+        String(unit.area).includes(q);
+    }).sort((a, b) => {
+      const fa = floorById(a.floorId)?.number ?? 0;
+      const fb = floorById(b.floorId)?.number ?? 0;
+      return fa - fb || Math.min(...toPositions(a)) - Math.min(...toPositions(b));
+    });
+  }
+
+  function renderAllUnitsList() {
+    const host = qs('#all-units-list');
+    if (!host) return;
+    const filtered = allUnitsFiltered();
+    qs('#all-units-count').textContent = `${filtered.length} وحدة`;
+    qsa('[data-all-units-filter]').forEach((btn) => {
+      const active = btn.dataset.allUnitsFilter === state.allUnitsFilter;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    if (!filtered.length) {
+      host.innerHTML = emptyStateHTML('لا توجد وحدات مطابقة', 'جرّب رقماً آخر أو اختر حالة مختلفة.');
+      return;
+    }
+
+    const grouped = buildingFloors.slice().sort((a, b) => a.number - b.number)
+      .map((floor) => ({ floor, units: filtered.filter((u) => u.floorId === floor.id) }))
+      .filter((g) => g.units.length);
+
+    host.innerHTML = grouped.map(({ floor, units }) => `
+      <h4 class="all-units-group-title">${esc(floor.label)}</h4>
+      <div class="all-units-list">
+        ${units.map((unit) => `<button type="button" class="all-unit-row" data-all-unit-id="${esc(unit.id)}">
+          <span class="all-unit-num">${esc(unit.unitNumber)}</span>
+          <span class="all-unit-info"><strong>${esc(unit.type)} · ${unit.area} م²</strong><small>${unit.bedrooms} غرف · ${unit.bathrooms} دورات · ${esc(statusLabel(unit.status))}</small></span>
+          <span class="all-unit-side"><span class="badge ${esc(unit.status)}">${esc(statusLabel(unit.status))}</span><span class="all-unit-price">${fmtPrice(unit.price)} ${esc(projectSettings.currency)}</span></span>
+        </button>`).join('')}
+      </div>
+    `).join('');
+  }
+
+  function showAllUnitsSheet() {
+    state.sheetReturn = null;
+    const counts = {
+      all: apartments.length,
+      available: apartments.filter((u) => u.status === 'available').length,
+      reserved: apartments.filter((u) => u.status === 'reserved').length,
+      sold: apartments.filter((u) => u.status === 'sold').length
+    };
+    const html = `
+      <p class="sheet-kicker">استكشف مباشرة</p>
+      <h3 class="sheet-title" id="sheet-title">كل الشقق (${apartments.length} وحدة)</h3>
+      <p class="tour-room-sub">اختر أي شقة برقمها لعرض تفاصيلها وجولتها الافتراضية 360° دون المرور بالدور أولاً.</p>
+      <input class="all-units-search" id="all-units-search" type="search" dir="rtl"
+        placeholder="ابحث برقم الشقة أو اسم الدور..." value="${esc(state.allUnitsQuery)}" aria-label="البحث عن وحدة">
+      <div class="unit-status-filters" role="group" aria-label="تصفية كل الوحدات">
+        ${[['all', 'الكل'], ['available', 'متاحة'], ['reserved', 'محجوزة'], ['sold', 'مباعة']].map(([key, label]) => `
+          <button type="button" class="chip ${state.allUnitsFilter === key ? 'active' : ''}" data-all-units-filter="${key}" aria-pressed="${state.allUnitsFilter === key}">${label} (${counts[key]})</button>
+        `).join('')}
+      </div>
+      <p class="units-kicker" id="all-units-count"></p>
+      <div id="all-units-list"></div>
+    `;
+    openSheet(html, 'all-units', {
+      backLabel: 'إغلاق',
+      onBack: closeSheet,
+      onContent: () => {
+        renderAllUnitsList();
+        qs('#all-units-search')?.addEventListener('input', (event) => {
+          state.allUnitsQuery = event.target.value;
+          renderAllUnitsList();
+        });
+      }
+    });
   }
 
   function showInterestForm(unit) {
     const floor = floorById(unit.floorId);
     state.sheetUnitId = unit.id;
+    const fromAllUnits = Boolean(state.sheetReturn);
     const html = `
       <p class="sheet-kicker">نموذج طلب الاهتمام</p>
       <h3 class="sheet-title" id="sheet-title">أرغب في هذه الشقة</h3>
@@ -486,7 +741,7 @@
 
     openSheet(html, 'unit-interest', {
       backLabel: 'رجوع للتفاصيل',
-      onBack: () => showUnitDetails(unit.id),
+      onBack: () => showUnitDetails(unit.id, { fromAllUnits }),
       onContent: () => {
         const form = qs('#interest-form');
         form.addEventListener('submit', (event) => {
@@ -576,6 +831,7 @@
       : 'غير متوفر حالياً';
 
     state.sheetPlaceId = place.id;
+    state.sheetReturn = null;
     const html = `
       <p class="sheet-kicker">${esc(cat?.label || 'معلم قريب')}</p>
       <div class="sheet-title-row">
@@ -875,6 +1131,62 @@
     };
     qs('#units-list').addEventListener('click', openUnit);
     qs('#floor-map').addEventListener('click', openUnit);
+    qs('#quick-units-row').addEventListener('click', openUnit);
+    qs('#all-units-btn').addEventListener('click', () => showAllUnitsSheet());
+
+    qs('#sheet-body').addEventListener('click', (event) => {
+      const tabBtn = event.target.closest('[data-unit-tab]');
+      if (tabBtn) {
+        renderUnitTab(tabBtn.dataset.unitTab);
+        return;
+      }
+
+      const roomBtn = event.target.closest('[data-tour-room]');
+      if (roomBtn) {
+        state.tourRoomId = roomBtn.dataset.tourRoom;
+        renderUnitTab('tour');
+        return;
+      }
+
+      const switchBtn = event.target.closest('[data-switch-unit]');
+      if (switchBtn && !switchBtn.disabled && switchBtn.dataset.switchUnit) {
+        showUnitDetails(switchBtn.dataset.switchUnit, {
+          tab: state.sheetTab,
+          fromAllUnits: Boolean(state.sheetReturn)
+        });
+        return;
+      }
+
+      const filterBtn = event.target.closest('[data-all-units-filter]');
+      if (filterBtn) {
+        state.allUnitsFilter = filterBtn.dataset.allUnitsFilter;
+        renderAllUnitsList();
+        return;
+      }
+
+      const unitRow = event.target.closest('[data-all-unit-id]');
+      if (unitRow) {
+        showUnitDetails(unitRow.dataset.allUnitId, { fromAllUnits: true });
+        return;
+      }
+
+      const actionBtn = event.target.closest('[data-action]');
+      if (!actionBtn) return;
+      const unit = unitById(state.sheetUnitId);
+      const action = actionBtn.dataset.action;
+
+      if (action === 'open-interest' && unit && unit.status === 'available') {
+        showInterestForm(unit);
+      } else if (action === 'go-contact') {
+        closeSheet();
+        syncContactUnit();
+        qs('#contact').scrollIntoView({ behavior: 'smooth' });
+      } else if (action === 'expand-tour') {
+        const expanded = qs('#sheet').classList.toggle('is-fullscreen');
+        actionBtn.textContent = expanded ? 'تصغير الجولة' : 'تكبير الجولة';
+        actionBtn.setAttribute('aria-pressed', String(expanded));
+      }
+    });
 
     qs('#map-filters').addEventListener('click', (event) => {
       const btn = event.target.closest('[data-map-category]');
